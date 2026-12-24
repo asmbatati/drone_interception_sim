@@ -1,0 +1,513 @@
+%% ==========================================================================
+%% Shaheen: a benchmark of strategy, mission-head, and reinforcement-learning
+%% methods for drone-to-drone interception in simulation.
+%%
+%% IEEE conference format (IEEEtran). Build: see README.md (latexmk or the
+%% pdflatex/bibtex sequence). IEEEtran.cls and IEEEtran.bst are bundled.
+%%
+%% DRAFT. Numbers are taken from ../BENCHMARKS.md and ../../PROJECT.md /
+%% ../../../ROADMAP.md (campaigns of Oct--Nov 2026). Placeholders marked TODO
+%% (author list, some citations) need the owner's input before submission.
+%% ==========================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\graphicspath{{figures/}}
+
+% editorial note macro (shows in draft, trivial to strip)
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\begin{document}
+
+\title{Shaheen: Benchmarking Guidance, Mission-Head, and Reinforcement-Learning\\
+Methods for Drone-to-Drone Interception in High-Fidelity Simulation}
+
+\author{%
+\IEEEauthorblockN{Abdulrahman S. Al-Batati\todo{co-authors / advisor}}
+\IEEEauthorblockA{Robotics and Internet-of-Things Unit (RIOTU Lab)\\
+Prince Sultan University, Riyadh, Saudi Arabia\\
+\todo{contact email}}
+}
+
+\maketitle
+
+\begin{abstract}
+Catching one quadrotor with another is a control, estimation, and
+decision-making problem that is usually studied one method at a time, on
+incomparable setups. We present \emph{Shaheen}, an open, reproducible
+benchmark for drone-to-drone interception built on PX4 software-in-the-loop,
+ROS\,2, and Gazebo, together with a side-by-side comparison of three families
+of interception methods on a single scene: (i) classical \emph{guidance
+strategies} (proportional navigation and pure pursuit), (ii) \emph{mission
+heads}---a finite-state machine and a behaviour tree---layered over a
+pluggable perception-to-control pipeline (detection, Kalman filtering, learned
+trajectory prediction, planning, model-predictive trajectory generation, and
+geometric or setpoint control), and (iii) a \emph{reinforcement-learning}
+policy trained with soft actor-critic in a PX4-in-the-loop environment. All
+methods fly from the same initial conditions against a target quadrotor that
+flies a circle or actively evades, and all are refereed by the simulator's
+ground-truth poses rather than by each method's own estimate. We also isolate
+a frequently overlooked confound: the interceptor's \emph{self-position}
+error. Replacing the simulated GPS/barometer estimate with a
+motion-capture-quality estimate (the simulator pose fused as external vision)
+raises the overall true-capture rate from 53\,\% to 74\,\% ($p=3\times10^{-5}$)
+and significantly helps five of the pipeline methods, showing that a large
+part of the apparent method gap in prior self-refereed studies is in fact an
+estimator gap. We report capture rate, time-to-capture, and failure modes for
+ten method configurations across two target behaviours and two localization
+conditions, and release the scene, the runner, and the data. \todo{tighten
+to final length once author list and framing are fixed.}
+\end{abstract}
+
+\begin{IEEEkeywords}
+aerial robotics, drone interception, proportional navigation, behaviour trees,
+model predictive control, reinforcement learning, benchmarking, PX4, ROS\,2.
+\end{IEEEkeywords}
+
+% ===========================================================================
+\section{Introduction}
+% ===========================================================================
+Autonomous interception of an uncooperative aerial vehicle---detecting,
+tracking, predicting, and physically catching a flying target---has become a
+practical need for counter-UAS, airspace protection, and aerial manipulation.
+The problem couples hard sub-problems: a moving, possibly evading target must
+be perceived and tracked from a moving platform, its short-horizon motion
+predicted, an intercept geometry planned, and aggressive setpoints tracked by
+an underactuated quadrotor, all in closed loop and in real time.
+
+A wide range of methods has been proposed, drawn from three largely separate
+communities. \emph{Guidance} laws such as proportional navigation (PN) and
+pure pursuit come from missile theory and are attractive for their simplicity
+and analytic guarantees~\cite{zarchan2012guidance,shneydor1998missile}.
+\emph{Mission-oriented} systems place a finite-state machine (FSM) or a
+behaviour tree (BT)~\cite{colledanchise2018bt} on top of a modular
+perception-to-control stack, trading analytic clarity for engineering
+flexibility and the ability to handle take-off, pursuit, capture, and return
+as explicit phases. \emph{Learning-based} methods train a policy---often with
+deep reinforcement learning (RL)~\cite{haarnoja2018sac}---to map observations
+directly to control, promising adaptivity at the cost of transfer and
+sample-efficiency concerns.
+
+These families are rarely compared on equal footing. Results appear on
+different platforms, target behaviours, capture definitions, and---crucially---
+are usually scored by each method's own state estimate, which flatters methods
+whose estimator happens to agree with itself regardless of the truth. The
+result is a literature that is hard to draw practical conclusions from: it is
+unclear which family is actually more reliable, how much of a reported
+difference is method versus tuning versus estimator, and what the dominant
+failure modes are.
+
+\textbf{Contributions.} This paper makes the comparison concrete.
+\begin{enumerate}
+\item We build \emph{Shaheen}, a reproducible two-quadrotor interception scene
+on PX4~\cite{meier2015px4} software-in-the-loop (SITL), ROS\,2~\cite{macenski2022ros2},
+and Gazebo~\cite{koenig2004gazebo}, with a pluggable perception-to-control
+pipeline in which every stage is a swappable backend, an unattended campaign
+runner, and a metrics logger that referees capture on the simulator's own
+ground-truth poses.
+\item We implement and compare ten method configurations spanning all three
+families on this single scene, against a circling and an actively evading
+target, and report true capture rate, time-to-capture, and failure modes.
+\item We isolate the effect of the interceptor's \emph{self-position} error by
+running the full campaign twice---once with the default simulated GPS and
+barometer, once with a motion-capture-quality estimate---and show that the
+estimator, not the guidance law, accounts for a large share of the apparent
+method gap.
+\item We release the scene, the runner, the campaign configurations, and the
+raw per-trial data so the numbers can be reproduced and extended.
+\end{enumerate}
+We deliberately report \emph{negative} results where they occur---a textbook PN
+law that orbits rather than captures once an estimator bug is removed, and an
+RL policy that does not transfer to a faster target---because they are as
+informative for practitioners as the positive ones.
+
+% ===========================================================================
+\section{Related Work}
+% ===========================================================================
+\textbf{Guidance laws.} Proportional navigation and its variants are the
+classical answer to the pursuit problem and remain competitive baselines for
+UAV interception~\cite{zarchan2012guidance,shneydor1998missile}. They are
+near-optimal against constant-velocity targets but can degrade against
+maneuvering ones and are sensitive to how the closing geometry is measured.
+
+\textbf{Modular interception stacks.} Vision-based drone-to-drone systems
+typically chain detection, multi-target tracking, trajectory prediction, and
+control. Our pipeline is a re-engineering of the D2DTracker/iHunter
+line of work~\cite{abdelkader2024d2dtracker}, which used a central state machine
+to sequence mission phases and emit the reference a trajectory-generation MPC
+tracked, and of the SMART-TRACK~\cite{smarttrack2024} Kalman-filter framework
+for robust multi-target tracking. We keep the tracking core and the learned
+predictor but decouple the stages into independently swappable backends and
+make the mission head (FSM or BT) a selectable module.
+
+\textbf{Behaviour trees} offer a modular, reactive alternative to monolithic
+state machines for robot mission logic~\cite{colledanchise2018bt}; we use one
+as a drop-in replacement for the FSM head over the same perception pipeline.
+
+\textbf{Model-predictive and geometric control.} We include a 12-state
+jerk-limited quadratic-program MPC solved with OSQP~\cite{stellato2020osqp} for
+trajectory generation and a geometric SE(3) tracking
+controller~\cite{lee2010geometric} as alternative back ends.
+
+\textbf{Learning-based interception.} Deep RL has been applied to pursuit and
+interception; we train a soft actor-critic policy~\cite{haarnoja2018sac} using
+Stable-Baselines3~\cite{raffin2021sb3} and Gymnasium~\cite{towers2024gymnasium}
+in a PX4-in-the-loop environment, and evaluate its transfer to the benchmark
+scene.
+
+\textbf{Benchmarking.} In contrast to single-method reports, we provide a
+common scene, a common capture definition refereed on ground truth, and a
+common campaign protocol, enabling an apples-to-apples comparison across the
+three families and an explicit study of the estimator confound.
+
+% ===========================================================================
+\section{System Architecture}
+% ===========================================================================
+Shaheen runs two PX4 SITL vehicles in one Gazebo world: an interceptor
+(an X500-class quadrotor carrying a depth camera, 2.47\,kg) and a target (a
+lightweight quadrotor), each with its own MAVROS stack, isolated by Gazebo
+partition and ROS domain so several campaigns can share one machine. The
+target flies a scripted trajectory; the interceptor is flown by whichever
+method is under test.
+
+\subsection{Pluggable perception-to-control pipeline}
+The interception stack is decomposed into independent ROS\,2 packages
+connected by stable message contracts, so that whole stage nodes---and the
+algorithm backend inside each stage---can be swapped at launch without
+touching the others (Fig.~\ref{fig:pipeline}):
+\emph{detection} (ground-truth, depth, or YOLO),
+\emph{estimation} (a C++ multi-target Kalman filter~\cite{kalman1960filter}
+with Hungarian association~\cite{kuhn1955hungarian}),
+\emph{prediction} (a trained GRU~\cite{cho2014gru}, or constant-velocity,
+constant-acceleration, or polynomial),
+\emph{planning} (rendezvous-point, tail-chase, PN-lead, or head-on),
+\emph{trajectory generation} (passthrough or the 12-state OSQP
+MPC~\cite{stellato2020osqp}), and
+\emph{control} (PX4 position setpoints or the geometric SE(3)
+controller~\cite{lee2010geometric}).
+
+\begin{figure}[t]
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=4.2mm,
+  stage/.style={draw, rounded corners, minimum height=7mm, align=center,
+                font=\scriptsize, fill=blue!6},
+  head/.style={draw, rounded corners, minimum height=7mm, align=center,
+               font=\scriptsize, fill=orange!12},
+  arr/.style={-{Latex[length=1.6mm]}, thick}]
+\node[stage] (det) {detection};
+\node[stage, right=of det] (kf) {KF};
+\node[stage, right=of kf] (pred) {prediction\\\scriptsize(GRU)};
+\node[stage, right=of pred] (plan) {planning};
+\node[stage, below=7mm of plan] (mpc) {MPC};
+\node[stage, left=of mpc] (ctrl) {control};
+\node[head, left=of ctrl] (head) {mission head\\\scriptsize(FSM\,/\,BT)};
+\node[stage, left=of head] (px4) {PX4\\\scriptsize(MAVROS)};
+\draw[arr] (det) -- (kf);
+\draw[arr] (kf) -- (pred);
+\draw[arr] (pred) -- (plan);
+\draw[arr] (plan) -- (mpc);
+\draw[arr] (mpc) -- (ctrl);
+\draw[arr] (ctrl) -- (px4);
+\draw[arr] (head) -- node[above, font=\tiny]{arm/mode} (px4);
+\draw[arr] (plan.south west) .. controls +(-0.3,-0.6) and +(0.3,0.6) .. (head.north east);
+\draw[arr, dashed] (px4.south) .. controls +(0,-0.7) and +(0,-0.7) .. (det.south)
+  node[midway, below, font=\tiny]{target + self odometry};
+\end{tikzpicture}}
+\caption{The pluggable interception pipeline. Each stage is a ROS\,2 package
+with a stable contract and swappable backends. The mission head (FSM or BT)
+sequences arm/flight-mode only; the planning stage produces the intercept
+reference that the MPC and control stages track. Guidance and RL methods
+bypass the cascade and fly PX4 directly.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Mission heads}
+The original framework used a single state machine both to sequence mission
+phases and to emit the reference. We separate the two: the planning stage owns
+the reference, so the \emph{head} needs only to arm the vehicle and sequence
+PX4 flight modes while the cascade streams setpoints. Two heads are selectable.
+The \emph{FSM head} does a real \texttt{AUTO.TAKEOFF} climb and then switches to
+\texttt{OFFBOARD} to pursue, transitions pursue$\to$attack$\to$return on
+range, and declares capture only after the estimated range has stayed inside
+the capture radius for a confirmation window. The \emph{BT head} is a py-trees
+reactive priority selector (post-capture, attack, pursue, take-off/search)
+that climbs on its own OFFBOARD setpoints and streams position targets
+directly, acting as head and controller at once.
+
+\subsection{Guidance and RL paths}
+Guidance strategies (PN and pure pursuit) and the RL policy do not use the
+cascade: they consume the target and self odometry and emit velocity commands
+to PX4 directly. An optional control-barrier-function safety
+filter~\cite{ames2019cbf} (altitude floor/ceiling and geofence) can wrap any
+velocity command.
+
+% ===========================================================================
+\section{Interception Methods}
+% ===========================================================================
+\subsection{Guidance strategies}
+We evaluate three guidance laws through one node. \textbf{June PN} is the
+legacy law used by the original system: $N=3$, a fixed 6\,m/s closing speed,
+with the PN correction added to the \emph{measured} target velocity.
+\textbf{Textbook PN} (\texttt{pn\_int}) integrates a constant-speed $N=3$ PN
+command. \textbf{Pure pursuit} drives straight at the predicted target at
+6\,m/s. A prerequisite for all three is correct frame handling: MAVROS reports
+the body-frame twist in its local-position odometry, and treating it as a world
+velocity silently turns PN into near-pursuit (Sec.~\ref{sec:discussion}).
+
+\subsection{Mission-head pipeline configurations}
+Over the pipeline we evaluate the FSM head with the rendezvous planner and the
+GRU predictor (the default), ablations that swap the predictor
+(constant-velocity) or the planner (tail-chase), the OSQP MPC trajectory
+generator in place of passthrough, and the geometric SE(3) controller in place
+of PX4 setpoint control. We also evaluate the BT head on the same
+rendezvous$+$GRU reference.
+
+\subsection{Reinforcement learning}
+The RL policy is a soft actor-critic~\cite{haarnoja2018sac} agent trained in a
+PX4-in-the-loop Gymnasium environment with a deterministic control period
+(the world is stepped in lockstep so each step is exactly $0.05$\,s). A
+curriculum (static $\to$ constant-velocity $\to$ evasive target) reaches
+9/10, 10/10, and 9/10 deterministic captures at a $0.5$\,m/s target speed. We
+deploy the evasive-stage policy in the benchmark scene through an RL head that
+mirrors the guidance interface.
+
+% ===========================================================================
+\section{Experimental Setup}
+% ===========================================================================
+\subsection{Scene and scenarios}
+The interceptor spawns at the origin; the target spawns 10\,m away and flies a
+6\,m-radius circle at $0.4$\,rad/s ($2.4$\,m/s) at roughly 4\,m altitude. Two
+target behaviours are tested: \textbf{circle} (the scripted circle) and
+\textbf{evade} (the same circle plus a reactive push away from the interceptor
+once it comes within 6\,m, up to a 4\,m offset, stronger the closer the
+interceptor gets).
+
+\subsection{Capture, refereeing, and metrics}
+\emph{Capture} is a centre-to-centre range $\le 1.0$\,m. Crucially, range and
+capture are judged by a referee that reads the simulator's own ground-truth
+poses of both models at 10\,Hz, independent of any method's estimate, while
+every method still \emph{flies} on its own estimate---as a real system would.
+We report true capture rate, \emph{time-to-capture} measured from the moment
+the interceptor is 0.5\,m above its start height (so arming latency is
+excluded but the take-off climb is not), and the failure outcome (timeout at
+120\,s, or \emph{miss}: the interceptor returned to the ground without a true
+capture).
+
+\subsection{Campaign protocol}
+Each method$\times$scenario cell is run for 10 trials. Each trial first waits a
+seeded random delay of up to one target lap so the engagement phase varies; the
+same seed and delays are used for every method. Between trials the scene is
+reset to a clean state (interceptor home and disarmed, target airborne in
+OFFBOARD, PX4 preflight check passing); infrastructure faults are detected and
+re-run, and orphaned stage nodes are stopped, so no method is scored on a
+degraded scene. The runner manages sim start/restart itself and resumes from
+partial results.
+
+\subsection{Self-position conditions}
+\label{sec:selfpos}
+We run the entire campaign under two localization conditions. In
+\textbf{GPS+barometer}, each vehicle's PX4 EKF uses the simulated GPS and
+barometer, as in an outdoor flight. In \textbf{motion capture}, each vehicle's
+EKF instead fuses the simulator's own pose of that vehicle as external vision
+(GPS kept only to set the map origin, barometer off), the simulated equivalent
+of an indoor motion-capture system. Under motion capture, odometry and ground
+truth agree to within 3.5\,cm in a take-off--hover--land test, versus a
+$0.5$--$1.3$\,m EKF height error under GPS+barometer. Target sensing is
+ground-truth in both conditions; the conditions differ only in how each vehicle
+knows its \emph{own} pose.
+
+% ===========================================================================
+\section{Results}
+% ===========================================================================
+Table~\ref{tab:main} reports true capture rate and median time-to-capture for
+all ten configurations, both target behaviours, and both self-position
+conditions. All trials are Gazebo-refereed; 200 valid trials per condition.
+
+\begin{table*}[t]
+\centering
+\caption{True captures (Gazebo-refereed, 10 trials per cell) and median
+liftoff-to-capture time, under the motion-capture and the GPS+barometer
+self-position conditions. ``---'' denotes no capture. Totals are out of 200.}
+\label{tab:main}
+\footnotesize
+\begin{tabular}{@{}l l cc cc@{}}
+\toprule
+ & & \multicolumn{2}{c}{\textbf{Motion capture}} & \multicolumn{2}{c}{\textbf{GPS + barometer}}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}
+Family & Method & Circle & Evade & Circle & Evade\\
+\midrule
+\multirow{6}{*}{Pipeline}
+ & FSM: rendezvous$+$GRU            & 10/10 (12.7\,s) & 9/10 (19.6\,s)  & 8/10 & 4/10\\
+ & FSM: rendezvous$+$const.\ vel.   & 10/10 (9.8\,s)  & 10/10 (22.4\,s) & 7/10 & 5/10\\
+ & FSM: tail-chase$+$GRU            & 10/10 (11.9\,s) & 10/10 (21.0\,s) & 3/10 & 5/10\\
+ & FSM: rendezvous$+$GRU$+$MPC      & 10/10 (9.6\,s)  & 10/10 (11.4\,s) & 8/10 & 7/10\\
+ & FSM: rendezvous$+$GRU$+$SE(3)    & 8/10 (9.6\,s)   & 4/10 (10.6\,s)  & 10/10& 4/10\\
+ & BT:\ rendezvous$+$GRU            & 10/10 (6.6\,s)  & 9/10 (10.0\,s)  & 9/10 & 8/10\\
+\midrule
+\multirow{3}{*}{Guidance}
+ & June PN ($N{=}3$)                & 2/10 (10.6\,s)  & ---             & 1/10 & 1/10\\
+ & Textbook PN (\texttt{pn\_int})   & 8/10 (8.2\,s)   & 7/10 (8.1\,s)   & 6/10 & 2/10\\
+ & Pure pursuit (6\,m/s)            & 10/10 (8.2\,s)  & 10/10 (8.9\,s)  & 8/10 & 10/10\\
+\midrule
+RL & SAC (evasive-stage policy)     & ---             & ---             & ---  & ---\\
+\midrule
+\multicolumn{2}{r}{\textbf{Total}}  & \multicolumn{2}{c}{\textbf{147/200 (74\,\%)}} & \multicolumn{2}{c}{\textbf{106/200 (53\,\%)}}\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{The self-position condition dominates}
+Moving from the GPS+barometer estimate to a motion-capture-quality estimate
+raises the overall true-capture rate from \textbf{106/200 (53\,\%)} to
+\textbf{147/200 (74\,\%)} (two-sided Fisher exact test,
+$p=3\times10^{-5}$); misses fall from 60 to 23. The gain is significant at
+$p<0.05$ for five configurations that were limited by the self-position error:
+rendezvous$+$GRU (19 vs.\ 12 of 20 over both scenarios), rendezvous$+$const.\
+vel.\ (20 vs.\ 12), tail-chase$+$GRU (20 vs.\ 8), MPC (20 vs.\ 15), and
+textbook PN (15 vs.\ 7). Methods whose limits lie elsewhere do not change
+measurably: SE(3) (12 vs.\ 14, limited under evasion), the BT head (19 vs.\
+17), pure pursuit (20 vs.\ 18), June PN (2 vs.\ 2), and RL (0 vs.\ 0)
+(Fig.~\ref{fig:capture_compare}). The practical message is that, under a clean
+self-position estimate, four FSM-pipeline planners, the BT head, and pure
+pursuit all reach 19--20 of 20, and at 10 trials per cell they are not
+separable on capture rate---only on time-to-capture.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{mocap_capture_rate.png}
+\caption{True capture rate by method under the motion-capture condition
+(Gazebo-refereed). Under a clean self-position estimate the pipeline planners,
+the BT head, and pure pursuit converge; June PN and the RL policy remain the
+clear failures.}
+\label{fig:capture_compare}
+\end{figure}
+
+\subsection{Time-to-capture and take-off cost}
+When capture rates saturate, speed separates the methods
+(Fig.~\ref{fig:time}). The BT head (6.6--10.0\,s) and pure pursuit
+(8.2--8.9\,s) are fastest; the FSM pipeline is slower (9.6--22.4\,s) largely
+because its \texttt{AUTO.TAKEOFF} climb costs several seconds before OFFBOARD
+pursuit begins, whereas the BT head climbs on its own setpoints. The MPC
+variant is notably faster than passthrough under evasion (11.4\,s vs.\ up to
+22.4\,s) because its jerk-limited plan commits to a closing trajectory rather
+than chasing a jumping reference.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{mocap_time_engaged.png}
+\caption{Liftoff-to-capture time by method (motion-capture condition). The FSM
+pipeline pays a fixed \texttt{AUTO.TAKEOFF} cost the BT head and the direct
+guidance laws avoid.}
+\label{fig:time}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{mocap_xy_circle.png}
+\caption{Example interceptor and target ground tracks on the circle scenario
+(motion-capture condition), one representative trial per method.}
+\label{fig:xy}
+\end{figure}
+
+\subsection{Guidance strategies}
+Pure pursuit at 6\,m/s is the single most reliable method: 20/20 under motion
+capture with the fastest times, and no misses. Textbook PN is the quickest when
+it captures (median $\sim$8\,s) but misses more often, passing 1.0--1.8\,m from
+the target on its misses---these are guidance misses, not estimator misses.
+The legacy June PN law fails (2/20): with correct frame handling it settles
+into an orbit around the circling target rather than closing, because its
+correction is added to the measured velocity and PX4's tracking lag swamps it.
+
+\subsection{Mission heads and pipeline back ends}
+On the same rendezvous$+$GRU reference the BT head (19/20) edges the FSM head
+(12/20 under GPS+baro, 19/20 under motion capture) and is markedly faster, but
+at 10 trials per cell the capture-rate difference is not resolved
+($p=0.16$). Among pipeline back ends, the GRU and constant-velocity predictors
+are indistinguishable under ground-truth detection; the OSQP MPC helps under
+evasion; and the SE(3) geometric controller is strong on the circle but weak
+under evasion.
+
+\subsection{Reinforcement learning does not transfer}
+The evasive-stage SAC policy captures 0/20 in the benchmark scene under both
+self-position conditions, with a median closest approach of about 3.3--3.5\,m.
+It was trained against a $0.5$\,m/s target, whereas the benchmark target flies
+at $2.4$\,m/s. A target-speed generalization study confirms the gap: the RL
+models hold 23--26 of 30 captures at 1\,m/s but fall to 11--16 at 2\,m/s and
+1--11 at 3\,m/s, while pure pursuit keeps capturing 27--30 of 30 up to 3\,m/s.
+A dedicated speed curriculum ($1\to2\to3$\,m/s) did not close the gap. The RL
+policy is competitive only within its training envelope.
+
+% ===========================================================================
+\section{Discussion}
+% ===========================================================================
+\label{sec:discussion}
+\textbf{Estimator, not just guidance.} The headline finding is that a large
+part of the apparent method gap in self-refereed studies is an estimator gap.
+Under the default outdoor estimate, five otherwise-capable methods were limited
+by the interceptor's own $0.5$--$1.3$\,m EKF height error, not by their
+guidance or planning. This matters for how interception results should be
+reported: refereeing on each method's estimate, and tuning a capture radius to
+hide self-position error, can reverse a ranking.
+
+\textbf{Frame bugs are silent and consequential.} MAVROS reports the body-frame
+twist in local-position odometry. Treating it as a world velocity turned the
+legacy PN law into near-pursuit---which happened to capture, masking the bug.
+Only after the frame fix did PN's true behaviour (orbiting the circling target)
+appear. Velocity-frame handling likewise affected the SE(3) controller and the
+RL target observation.
+
+\textbf{Early capture declarations.} The mission heads declare capture on their
+own estimate and then fly home; under the noisy outdoor estimate this caused a
+third of all misses (the head declared a capture the referee never saw). A
+2\,s follow-through helped only marginally; the real fix was the self-position
+estimate.
+
+\textbf{Limitations.} The study is simulation-only; every pipeline method uses
+ground-truth detection, so perception is not in the loop (a depth-camera path
+exists but is range-limited and not yet reliable). There is one target speed,
+one geometry, and one capture radius. Ten trials per cell resolve only large
+differences (a Wilson 95\,\% interval on 5/10 is 24--76\,\%), so per-method
+rankings within the saturated set are indicative. The machine was shared with
+other sim sessions, uncontrolled for.
+
+% ===========================================================================
+\section{Conclusion}
+% ===========================================================================
+We presented Shaheen, a reproducible PX4/ROS\,2/Gazebo benchmark for
+drone-to-drone interception, and a ground-truth-refereed comparison of
+guidance, mission-head, and RL methods on one scene. Under a clean
+self-position estimate, classical pure pursuit, the pipeline planners, and the
+behaviour-tree head all intercept a $2.4$\,m/s circling or evading target
+reliably, separated mainly by speed; the behaviour-tree head and pure pursuit
+are fastest. The dominant confound is not the guidance law but the
+interceptor's self-position error, which a motion-capture-quality estimate
+removes, lifting the overall capture rate from 53\,\% to 74\,\%. An RL policy
+is competitive only within its training speed envelope. Future work includes
+perception in the loop, more trials and geometries for finer rankings, an
+RL observation/reward that generalizes across target speed, and transfer to the
+PSU Hunter hardware platform. \todo{confirm hardware framing.}
+
+\section*{Acknowledgment}
+\todo{funding, RIOTU Lab, PSU, and prior-work (D2DTracker/SMART-TRACK)
+acknowledgments; confirm with the owner.}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

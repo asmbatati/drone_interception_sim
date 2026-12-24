@@ -1,0 +1,177 @@
+% ===========================================================================
+% References for the Shaheen drone-to-drone interception paper.
+%
+% Entries marked "TODO: verify" below are lab-internal works (D2DTracker,
+% SMART-TRACK) and software whose exact bibliographic details (venue, year,
+% DOI, author list) the owner should confirm before submission. The
+% placeholders are best-effort and MUST be checked, not cited as-is.
+% ===========================================================================
+
+% ---- Platform / middleware / simulator -----------------------------------
+@inproceedings{meier2015px4,
+  author    = {Meier, Lorenz and Honegger, Dominik and Pollefeys, Marc},
+  title     = {{PX4}: A Node-Based Multithreaded Open Source Robotics Framework
+               for Deeply Embedded Platforms},
+  booktitle = {IEEE International Conference on Robotics and Automation (ICRA)},
+  pages     = {6235--6240},
+  year      = {2015},
+}
+
+@article{macenski2022ros2,
+  author  = {Macenski, Steven and Foote, Tully and Gerkey, Brian and
+             Lalancette, Chris and Woodall, William},
+  title   = {Robot Operating System 2: Design, Architecture, and Uses in the
+             Wild},
+  journal = {Science Robotics},
+  volume  = {7},
+  number  = {66},
+  pages   = {eabm6074},
+  year    = {2022},
+}
+
+@inproceedings{koenig2004gazebo,
+  author    = {Koenig, Nathan and Howard, Andrew},
+  title     = {Design and Use Paradigms for {Gazebo}, an Open-Source
+               Multi-Robot Simulator},
+  booktitle = {IEEE/RSJ International Conference on Intelligent Robots and
+               Systems (IROS)},
+  pages     = {2149--2154},
+  year      = {2004},
+}
+
+% ---- Guidance / control ---------------------------------------------------
+@book{zarchan2012guidance,
+  author    = {Zarchan, Paul},
+  title     = {Tactical and Strategic Missile Guidance},
+  edition   = {6th},
+  publisher = {American Institute of Aeronautics and Astronautics},
+  series    = {Progress in Astronautics and Aeronautics},
+  year      = {2012},
+}
+
+@book{shneydor1998missile,
+  author    = {Shneydor, Nathan A.},
+  title     = {Missile Guidance and Pursuit: Kinematics, Dynamics and Control},
+  publisher = {Horwood Publishing},
+  year      = {1998},
+}
+
+@inproceedings{lee2010geometric,
+  author    = {Lee, Taeyoung and Leok, Melvin and McClamroch, N. Harris},
+  title     = {Geometric Tracking Control of a Quadrotor {UAV} on {SE(3)}},
+  booktitle = {IEEE Conference on Decision and Control (CDC)},
+  pages     = {5420--5425},
+  year      = {2010},
+}
+
+@article{stellato2020osqp,
+  author  = {Stellato, Bartolomeo and Banjac, Goran and Goulart, Paul and
+             Bemporad, Alberto and Boyd, Stephen},
+  title   = {{OSQP}: An Operator Splitting Solver for Quadratic Programs},
+  journal = {Mathematical Programming Computation},
+  volume  = {12},
+  number  = {4},
+  pages   = {637--672},
+  year    = {2020},
+}
+
+@article{ames2019cbf,
+  author  = {Ames, Aaron D. and Coogan, Samuel and Egerstedt, Magnus and
+             Notomista, Gennaro and Sreenath, Koushil and Tabuada, Paulo},
+  title   = {Control Barrier Functions: Theory and Applications},
+  journal = {European Control Conference (ECC)},
+  pages   = {3420--3431},
+  year    = {2019},
+}
+
+% ---- Estimation / prediction ----------------------------------------------
+@article{kalman1960filter,
+  author  = {Kalman, Rudolph E.},
+  title   = {A New Approach to Linear Filtering and Prediction Problems},
+  journal = {Journal of Basic Engineering},
+  volume  = {82},
+  number  = {1},
+  pages   = {35--45},
+  year    = {1960},
+}
+
+@article{kuhn1955hungarian,
+  author  = {Kuhn, Harold W.},
+  title   = {The Hungarian Method for the Assignment Problem},
+  journal = {Naval Research Logistics Quarterly},
+  volume  = {2},
+  number  = {1--2},
+  pages   = {83--97},
+  year    = {1955},
+}
+
+@inproceedings{cho2014gru,
+  author    = {Cho, Kyunghyun and van Merri{\"e}nboer, Bart and Gulcehre,
+               Caglar and Bahdanau, Dzmitry and Bougares, Fethi and Schwenk,
+               Holger and Bengio, Yoshua},
+  title     = {Learning Phrase Representations using {RNN} Encoder--Decoder for
+               Statistical Machine Translation},
+  booktitle = {Conference on Empirical Methods in Natural Language Processing
+               (EMNLP)},
+  pages     = {1724--1734},
+  year      = {2014},
+}
+
+% ---- Mission logic / behaviour trees --------------------------------------
+@book{colledanchise2018bt,
+  author    = {Colledanchise, Michele and {\"O}gren, Petter},
+  title     = {Behavior Trees in Robotics and {AI}: An Introduction},
+  publisher = {CRC Press},
+  year      = {2018},
+}
+
+% ---- Reinforcement learning ------------------------------------------------
+@inproceedings{haarnoja2018sac,
+  author    = {Haarnoja, Tuomas and Zhou, Aurick and Abbeel, Pieter and
+               Levine, Sergey},
+  title     = {Soft Actor-Critic: Off-Policy Maximum Entropy Deep
+               Reinforcement Learning with a Stochastic Actor},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  pages     = {1861--1870},
+  year      = {2018},
+}
+
+@article{raffin2021sb3,
+  author  = {Raffin, Antonin and Hill, Ashley and Gleave, Adam and Kanervisto,
+             Anssi and Ernestus, Maximilian and Dormann, Noah},
+  title   = {Stable-Baselines3: Reliable Reinforcement Learning
+             Implementations},
+  journal = {Journal of Machine Learning Research},
+  volume  = {22},
+  number  = {268},
+  pages   = {1--8},
+  year    = {2021},
+}
+
+@article{towers2024gymnasium,
+  author  = {Towers, Mark and others},
+  title   = {Gymnasium: A Standard Interface for Reinforcement Learning
+             Environments},
+  journal = {arXiv preprint arXiv:2407.17032},
+  year    = {2024},
+  note    = {TODO: verify full author list and venue},
+}
+
+% ---- Lab-internal prior work (TODO: verify exact citation details) --------
+@misc{abdelkader2024d2dtracker,
+  author       = {Abdelkader, Mohamed and others},
+  title        = {{D2DTracker}: Vision-Based Drone-to-Drone Detection,
+                  Tracking and Trajectory Prediction for Aerial Interception},
+  howpublished = {RIOTU Lab, Prince Sultan University},
+  year         = {2024},
+  note         = {TODO: verify authors, venue, year, and DOI before submission},
+}
+
+@misc{smarttrack2024,
+  author       = {Abdelkader, Mohamed and others},
+  title        = {{SMART-TRACK}: A Kalman-Filter Framework for Robust
+                  Vision-Based Multi-Target Tracking},
+  howpublished = {RIOTU Lab, Prince Sultan University},
+  year         = {2024},
+  note         = {TODO: verify authors, venue, year, and DOI before submission},
+}
